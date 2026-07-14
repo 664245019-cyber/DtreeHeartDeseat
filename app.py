@@ -49,7 +49,7 @@ def train_model():
     """เทรนโมเดลจากข้อมูลโดยตรง — ไม่ต้องพึ่งไฟล์ .pkl"""
     # ข้อมูลตัวอย่างจาก Heart4.csv (ใส่ subset ที่ครอบคลุมทุก class)
     # คุณสามารถเปลี่ยนเป็นโหลดจากไฟล์ CSV ที่อัปโหลดใน repo ได้
-    data_url = "https://raw.githubusercontent.com/YOUR_USERNAME/YOUR_REPO/main/Heart4.csv"
+    data_url = "https://github.com/664245019-cyber/DtreeHeartDeseat/blob/main/Heart4.csv"
     
     try:
         df = pd.read_csv(data_url)
