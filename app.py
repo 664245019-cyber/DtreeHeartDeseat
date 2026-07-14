@@ -1,304 +1,259 @@
-# -*- coding: utf-8 -*-
-"""
-Wine Classifier Web App - Streamlit
-"""
-
 import streamlit as st
+import pickle
 import pandas as pd
 import numpy as np
-import joblib
-import os
-import matplotlib.pyplot as plt
+from pathlib import Path
 
-# ===== ตั้งค่าหน้าเว็บ =====
+# ============================================================
+# 🎨 Custom CSS — ดีไซน์คลีน สวยงาม
+# ============================================================
 st.set_page_config(
-    page_title="🍷 Wine Classifier",
-    page_icon="🍷",
+    page_title="Heart Disease Predictor",
+    page_icon="🫀",
     layout="wide",
     initial_sidebar_state="expanded"
 )
 
-# ===== Custom CSS สำหรับความสวยงาม =====
 st.markdown("""
 <style>
     /* พื้นหลังหลัก */
     .stApp {
-        background: linear-gradient(135deg, #f5f7fa 0%, #e8ecf3 100%);
+        background: linear-gradient(135deg, #f5f7fa 0%, #e8edf3 100%);
     }
-    
-    /* Header */
-    .main-header {
+    /* หัวข้อหลัก */
+    .main-title {
         background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        padding: 2rem;
-        border-radius: 15px;
-        color: white;
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        font-size: 3rem !important;
+        font-weight: 800 !important;
         text-align: center;
-        box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        margin-bottom: 0.2rem;
+    }
+    .sub-title {
+        text-align: center;
+        color: #6b7280;
+        font-size: 1.1rem;
         margin-bottom: 2rem;
     }
-    
-    .main-header h1 {
-        margin: 0;
-        font-size: 2.5rem;
-        font-weight: 700;
-    }
-    
-    .main-header p {
-        margin: 0.5rem 0 0 0;
-        opacity: 0.9;
-        font-size: 1.1rem;
-    }
-    
-    /* Card */
-    .card {
-        background: white;
-        padding: 1.5rem;
-        border-radius: 12px;
-        box-shadow: 0 2px 10px rgba(0,0,0,0.05);
-        margin-bottom: 1rem;
-    }
-    
-    /* Prediction Result */
-    .prediction-box {
-        background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+    /* Card ผลลัพธ์ */
+    .result-card {
         padding: 2rem;
-        border-radius: 15px;
-        color: white;
+        border-radius: 20px;
         text-align: center;
         margin: 1rem 0;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.1);
     }
-    
-    .prediction-box h2 {
-        margin: 0;
-        font-size: 2rem;
+    .result-safe {
+        background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
+        border: 2px solid #10b981;
     }
-    
+    .result-risk {
+        background: linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%);
+        border: 2px solid #ef4444;
+    }
+    .result-icon {
+        font-size: 4rem;
+        margin-bottom: 0.5rem;
+    }
+    .result-text {
+        font-size: 1.8rem;
+        font-weight: 700;
+        margin: 0.5rem 0;
+    }
+    .result-desc {
+        color: #4b5563;
+        font-size: 1rem;
+    }
     /* Sidebar */
-    [data-testid="stSidebar"] {
-        background: linear-gradient(180deg, #2c3e50 0%, #34495e 100%);
+    section[data-testid="stSidebar"] {
+        background: linear-gradient(180deg, #667eea 0%, #764ba2 100%);
     }
-    
-    [data-testid="stSidebar"] * {
+    section[data-testid="stSidebar"] .stMarkdown {
         color: white !important;
     }
-    
-    /* Button */
-    .stButton > button {
+    /* ปุ่ม Predict */
+    .stButton>button {
         background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        color: white;
-        border: none;
-        padding: 0.6rem 2rem;
-        border-radius: 8px;
-        font-weight: 600;
+        color: white !important;
+        border: none !important;
+        padding: 0.6rem 2rem !important;
+        font-size: 1.1rem !important;
+        font-weight: 600 !important;
+        border-radius: 12px !important;
         width: 100%;
-        transition: all 0.3s;
+        transition: all 0.3s ease;
     }
-    
-    .stButton > button:hover {
+    .stButton>button:hover {
         transform: translateY(-2px);
-        box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        box-shadow: 0 8px 20px rgba(102, 126, 234, 0.4);
+    }
+    /* Input boxes */
+    .stNumberInput input, .stSelectbox div[data-baseweb="select"] > div {
+        border-radius: 10px !important;
+    }
+    /* Info box */
+    .info-box {
+        background: white;
+        padding: 1.5rem;
+        border-radius: 15px;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+        margin: 1rem 0;
     }
 </style>
 """, unsafe_allow_html=True)
 
-
-# ===== โหลดโมเดล =====
+# ============================================================
+# 🔧 โหลดโมเดล
+# ============================================================
 @st.cache_resource
 def load_model():
-    """โหลดโมเดลและ scaler จากไฟล์"""
-    try:
-        model = joblib.load('model_files/dt_model.pkl')
-        scaler = joblib.load('model_files/scaler.pkl')
-        features = joblib.load('model_files/feature_names.pkl')
-        return model, scaler, features
-    except FileNotFoundError:
-        st.error("❌ ไม่พบไฟล์โมเดล กรุณาวางโฟลเดอร์ 'model_files' ในไดเรกทอรีเดียวกัน")
+    model_path = Path(__file__).parent / 'heart_disease_model.pkl'
+    if not model_path.exists():
+        st.error("❌ ไม่พบไฟล์ heart_disease_model.pkl")
         st.stop()
+    with open(model_path, 'rb') as f:
+        return pickle.load(f)
 
+model = load_model()
 
-model, scaler, features = load_model()
+# ============================================================
+# 🎨 ส่วนหัว
+# ============================================================
+st.markdown('<p class="main-title">🫀 Heart Disease Predictor</p>', unsafe_allow_html=True)
+st.markdown('<p class="sub-title">ระบบทำนายความเสี่ยงโรคหัวใจด้วย Machine Learning</p>', unsafe_allow_html=True)
 
-# ชื่อคลาสไวน์
-WINE_NAMES = {
-    0: "🍷 Class 0 - ไวน์ชนิดที่ 1",
-    1: "🍷 Class 1 - ไวน์ชนิดที่ 2",
-    2: "🍷 Class 2 - ไวน์ชนิดที่ 3"
+# ============================================================
+# 📝 Sidebar — กรอกข้อมูล
+# ============================================================
+with st.sidebar:
+    st.markdown("## 📋 ข้อมูลผู้ป่วย")
+    st.markdown("---")
+
+    col1, col2 = st.columns(2)
+    with col1:
+        age = st.number_input("🎂 อายุ (ปี)", min_value=20, max_value=100, value=50, step=1)
+        sex = st.selectbox("⚥ เพศ", ["ชาย", "หญิง"])
+        fasting_bs = st.selectbox("🩸 น้ำตาลตอนท้องว่าง > 120?", ["ไม่ใช่", "ใช่"])
+        exercise_angina = st.selectbox("💪 เจ็บหน้าอกเมื่อออกกำลังกาย?", ["ไม่ใช่", "ใช่"])
+    with col2:
+        resting_bp = st.number_input("💓 ความดันขณะพัก (mmHg)", min_value=80, max_value=200, value=120, step=1)
+        cholesterol = st.number_input("🧪 โคเลสเตอรอล (mg/dl)", min_value=0, max_value=600, value=200, step=1)
+        max_hr = st.number_input("❤️ อัตราการเต้นหัวใจสูงสุด", min_value=60, max_value=220, value=150, step=1)
+        oldpeak = st.number_input("📈 Oldpeak (ST depression)", min_value=0.0, max_value=6.0, value=1.0, step=0.1, format="%.1f")
+
+    chest_pain = st.selectbox(
+        "🫁 ประเภทอาการเจ็บหน้าอก",
+        ["แบบที่ 1 (Typical Angina)", "แบบที่ 2 (Atypical Angina)",
+         "แบบที่ 3 (Non-anginal Pain)", "แบบที่ 4 (Asymptomatic)"]
+    )
+    resting_ecg = st.selectbox(
+        "📊 ผล ECG ขณะพัก",
+        ["ปกติ (0)", "ST-T abnormality (1)", "LV Hypertrophy (2)"]
+    )
+    st_slope = st.selectbox(
+        "📉 ความชันของ ST segment",
+        ["Up sloping (1)", "Flat (2)", "Down sloping (3)"]
+    )
+
+    st.markdown("---")
+    predict_btn = st.button("🔮 ทำนายผล", use_container_width=True)
+
+# ============================================================
+# 🔄 แปลงค่า input ให้ตรงกับโมเดล
+# ============================================================
+# Mapping ตามข้อมูลเดิมใน Heart4.csv
+sex_map = {"ชาย": 1, "หญิง": 0}
+chest_pain_map = {
+    "แบบที่ 1 (Typical Angina)": 1,
+    "แบบที่ 2 (Atypical Angina)": 2,
+    "แบบที่ 3 (Non-anginal Pain)": 3,
+    "แบบที่ 4 (Asymptomatic)": 4
+}
+fasting_bs_map = {"ไม่ใช่": 0, "ใช่": 1}
+resting_ecg_map = {
+    "ปกติ (0)": 0,
+    "ST-T abnormality (1)": 1,
+    "LV Hypertrophy (2)": 2
+}
+exercise_angina_map = {"ไม่ใช่": 0, "ใช่": 1}
+st_slope_map = {
+    "Up sloping (1)": 1,
+    "Flat (2)": 2,
+    "Down sloping (3)": 3
 }
 
-# ===== Sidebar =====
-with st.sidebar:
-    st.markdown("## 🍷 Wine Classifier")
-    st.markdown("---")
-    st.markdown("""
-    **แอปพลิเคชันจำแนกประเภทไวน์**  
-    ใช้โมเดล Decision Tree ในการวิเคราะห์คุณสมบัติทางเคมีของไวน์
-    """)
-    st.markdown("---")
-    st.markdown("### 📊 ข้อมูล")
-    st.markdown("- **Dataset:** Wine Dataset")
-    st.markdown("- **Model:** Decision Tree")
-    st.markdown("- **Features:** 13 คุณสมบัติ")
-    st.markdown("- **Classes:** 3 ประเภท")
-    st.markdown("---")
-    st.markdown("### 🛠️ เทคโนโลยี")
-    st.markdown("- Python 3.x")
-    st.markdown("- scikit-learn")
-    st.markdown("- Streamlit")
+# ============================================================
+# 🎯 ส่วนแสดงผลหลัก
+# ============================================================
+col_left, col_right = st.columns([2, 1])
 
+with col_left:
+    if predict_btn:
+        # สร้าง DataFrame สำหรับทำนาย
+        input_data = pd.DataFrame([{
+            'Age': age,
+            'Sex': sex_map[sex],
+            'ChestPainType': chest_pain_map[chest_pain],
+            'RestingBP': resting_bp,
+            'Cholesterol': cholesterol,
+            'FastingBS': fasting_bs_map[fasting_bs],
+            'RestingECG': resting_ecg_map[resting_ecg],
+            'MaxHR': max_hr,
+            'ExerciseAngina': exercise_angina_map[exercise_angina],
+            'Oldpeak': oldpeak,
+            'ST_Slope': st_slope_map[st_slope]
+        }])
 
-# ===== Header =====
-st.markdown("""
-<div class="main-header">
-    <h1>🍷 Wine Quality Classifier</h1>
-    <p>ระบบจำแนกประเภทไวน์ด้วย Decision Tree Machine Learning</p>
-</div>
-""", unsafe_allow_html=True)
-
-
-# ===== Input Form =====
-col1, col2 = st.columns([2, 1])
-
-with col1:
-    st.markdown("### 🔬 ป้อนข้อมูลคุณสมบัติทางเคมี")
-    
-    # สร้าง input fields สำหรับแต่ละ feature
-    input_data = {}
-    
-    # แบ่ง features เป็น 2 คอลัมน์
-    half = len(features) // 2 + 1
-    left_features = features[:half]
-    right_features = features[half:]
-    
-    col_left, col_right = st.columns(2)
-    
-    # ค่าขอบเขตสำหรับแต่ละ feature (จากข้อมูล Wine)
-    feature_ranges = {
-        'alcohol': (10.0, 15.0, 12.5),
-        'malic_acid': (0.5, 5.0, 2.5),
-        'ash': (1.3, 3.5, 2.3),
-        'alcalinity_of_ash': (10.0, 30.0, 19.0),
-        'magnesium': (70.0, 160.0, 100.0),
-        'total_phenols': (0.8, 4.0, 2.3),
-        'flavanoids': (0.2, 5.0, 2.0),
-        'nonflavanoid_phenols': (0.1, 1.0, 0.4),
-        'proanthocyanins': (0.4, 4.0, 1.6),
-        'color_intensity': (1.5, 17.0, 5.0),
-        'hue': (0.3, 1.7, 0.95),
-        'od280/od315_of_diluted_wines': (1.2, 4.0, 2.6),
-        'proline': (250.0, 1700.0, 750.0)
-    }
-    
-    with col_left:
-        for feat in left_features:
-            min_v, max_v, default = feature_ranges.get(feat, (0, 10, 5))
-            input_data[feat] = st.number_input(
-                feat.replace('_', ' ').title(),
-                min_value=float(min_v),
-                max_value=float(max_v),
-                value=float(default),
-                step=0.1
-            )
-    
-    with col_right:
-        for feat in right_features:
-            min_v, max_v, default = feature_ranges.get(feat, (0, 10, 5))
-            input_data[feat] = st.number_input(
-                feat.replace('_', ' ').title(),
-                min_value=float(min_v),
-                max_value=float(max_v),
-                value=float(default),
-                step=0.1
-            )
-    
-    # ปุ่มทำนาย
-    st.markdown("<br>", unsafe_allow_html=True)
-    predict_button = st.button("🔮 ทำนายผล", use_container_width=True)
-
-
-with col2:
-    st.markdown("### 📋 ข้อมูลที่ป้อน")
-    
-    # แสดงข้อมูลที่ป้อนในรูปแบบ DataFrame
-    input_df = pd.DataFrame([input_data])
-    st.dataframe(input_df.T.rename(columns={0: 'ค่า'}), use_container_width=True)
-    
-    # ปุ่ม Reset
-    if st.button("🔄 รีเซ็ตค่า", use_container_width=True):
-        st.rerun()
-
-
-# ===== Prediction =====
-if predict_button:
-    with st.spinner("🤖 กำลังวิเคราะห์ข้อมูล..."):
-        # Transform ข้อมูลด้วย scaler เดียวกันกับตอนฝึก
-        input_array = np.array([list(input_data.values())])
-        input_scaled = scaler.transform(input_array)
-        
         # ทำนาย
-        prediction = model.predict(input_scaled)[0]
-        probabilities = model.predict_proba(input_scaled)[0]
-        
-        st.markdown("---")
-        
-        # แสดงผลการทำนาย
-        st.markdown(f"""
-        <div class="prediction-box">
-            <h2>{WINE_NAMES[prediction]}</h2>
-            <p style="margin-top: 0.5rem; font-size: 1.2rem;">
-                ความมั่นใจ: {probabilities[prediction]*100:.2f}%
-            </p>
+        prediction = model.predict(input_data)[0]
+        proba = model.predict_proba(input_data)[0]
+
+        # แสดงผล
+        if prediction == 0:
+            st.markdown(f"""
+            <div class="result-card result-safe">
+                <div class="result-icon">✅</div>
+                <div class="result-text" style="color:#065f46;">ไม่มีความเสี่ยง</div>
+                <div class="result-desc">ผลทำนาย: <b>ไม่พบโรคหัวใจ</b></div>
+                <div class="result-desc">ความมั่นใจ: <b>{proba[0]*100:.1f}%</b></div>
+            </div>
+            """, unsafe_allow_html=True)
+        else:
+            st.markdown(f"""
+            <div class="result-card result-risk">
+                <div class="result-icon">⚠️</div>
+                <div class="result-text" style="color:#991b1b;">มีความเสี่ยง</div>
+                <div class="result-desc">ผลทำนาย: <b>พบความเสี่ยงโรคหัวใจ</b></div>
+                <div class="result-desc">ความมั่นใจ: <b>{proba[1]*100:.1f}%</b></div>
+            </div>
+            """, unsafe_allow_html=True)
+
+        st.markdown("""
+        <div class="info-box">
+            <b>⚕️ คำแนะนำ:</b> ผลลัพธ์นี้เป็นเพียงการประเมินเบื้องต้นจากโมเดล Machine Learning 
+            ไม่ใช่การวินิจฉัยทางการแพทย์ กรุณาปรึกษาแพทย์ผู้เชี่ยวชาญเพื่อตรวจสอบเพิ่มเติม
         </div>
         """, unsafe_allow_html=True)
-        
-        # แสดงความน่าจะเป็นของแต่ละคลาส
-        st.markdown("### 📊 ความน่าจะเป็นของแต่ละคลาส")
-        
-        prob_df = pd.DataFrame({
-            'คลาส': [WINE_NAMES[i] for i in range(3)],
-            'ความน่าจะเป็น (%)': [p * 100 for p in probabilities]
-        })
-        
-        col_a, col_b = st.columns([1, 2])
-        
-        with col_a:
-            st.dataframe(prob_df, use_container_width=True, hide_index=True)
-        
-        with col_b:
-            # Bar chart แสดงความน่าจะเป็น
-            chart_df = pd.DataFrame(
-                probabilities * 100,
-                index=['Class 0', 'Class 1', 'Class 2'],
-                columns=['ความน่าจะเป็น (%)']
-            )
-            st.bar_chart(chart_df, color='#667eea')
-        
-        # Feature Importance
-        st.markdown("---")
-        st.markdown("### 🎯 Feature Importance")
-        
-        importance_df = pd.DataFrame({
-            'Feature': features,
-            'Importance': model.feature_importances_
-        }).sort_values('Importance', ascending=True)
-        
-        # กรองเฉพาะ features ที่มี importance > 0
-        importance_df = importance_df[importance_df['Importance'] > 0]
-        
-        if len(importance_df) > 0:
-            fig, ax = plt.subplots(figsize=(10, 6))
-            ax.barh(importance_df['Feature'], importance_df['Importance'], 
-                    color='#667eea', edgecolor='white')
-            ax.set_xlabel('Importance')
-            ax.set_title('Feature Importance จากโมเดล Decision Tree')
-            st.pyplot(fig)
-        else:
-            st.info("โมเดลไม่ได้ใช้ features ใดๆ ในการตัดสินใจ")
+    else:
+        st.info("👈 กรุณากรอกข้อมูลทางฝั่งซ้าย แล้วกดปุ่ม <b>ทำนายผล</b>", unsafe_allow_html=True)
 
+with col_right:
+    st.markdown("### 📊 สรุปข้อมูล")
+    summary_df = pd.DataFrame({
+        'รายการ': ['อายุ', 'เพศ', 'ความดัน', 'โคเลสเตอรอล',
+                   'อัตราการเต้นหัวใจสูงสุด', 'Oldpeak'],
+        'ค่า': [f"{age} ปี", sex, f"{resting_bp} mmHg",
+                f"{cholesterol} mg/dl", f"{max_hr} bpm", f"{oldpeak}"]
+    })
+    st.dataframe(summary_df, hide_index=True, use_container_width=True)
 
-# ===== Footer =====
-st.markdown("---")
-st.markdown("""
-<div style='text-align: center; color: #666; padding: 1rem;'>
-    <p>🎓 พัฒนาเพื่อการศึกษา | Decision Tree Classifier with Streamlit</p>
-</div>
-""", unsafe_allow_html=True)
+    st.markdown("### ℹ️ เกี่ยวกับแอป")
+    st.markdown("""
+    <div class="info-box" style="font-size:0.9rem;">
+    🧠 <b>โมเดล:</b> Decision Tree Classifier<br>
+    📚 <b>ข้อมูลฝึก:</b> Heart Disease Dataset<br>
+    🛠️ <b>สร้างด้วย:</b> Python, Scikit-learn, Streamlit<br>
+    📅 <b>อัปเดต:</b> 2026
+    </div>
+    """, unsafe_allow_html=True)
